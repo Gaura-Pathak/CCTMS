@@ -1,43 +1,46 @@
-import sqlite3
-from datetime import datetime
-
-DB_FILE = "tasks.db"
-
-sample_tasks = [
-    ("Car travel to office", 12.5, "travel", "Use public transport instead", 0),
-    ("Bus travel downtown", 3.0, "travel", "Good choice! Even better if you can walk or cycle", 0),
-    ("Beef burger lunch", 27.0, "food", "Try a plant-based burger next time", 0),
-    ("Vegetable stir-fry", 2.0, "food", "Excellent low-carbon choice", 0),
-    ("Office printing 50 pages", 0.25, "office", "Switch to digital docs where possible", 0),
-    ("Laptop usage (8h)", 0.4, "office", "Enable energy-saving mode", 0),
-    ("Misc shopping", 5.0, "other", "Look for eco-friendly alternatives", 0),
-]
+from app import app, db, Task, ActivityLog
+from datetime import datetime, timedelta, timezone
+import random
 
 def seed_db():
-    conn = sqlite3.connect(DB_FILE)
-    c = conn.cursor()
+    with app.app_context():
+        # Clear existing data if needed
+        db.drop_all()
+        db.create_all()
 
-    # Create table if not exists
-    c.execute('''CREATE TABLE IF NOT EXISTS tasks (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name TEXT,
-                    carbon REAL,
-                    category TEXT,
-                    suggestion TEXT,
-                    completed INTEGER DEFAULT 0,
-                    created_at TEXT
-                )''')
+        sample_tasks = [
+            ("Commuted via Bicycle", 8.4, "travel", "Fantastic! Cycling is the most efficient travel mode.", True),
+            ("Public Transport Ride", 3.2, "travel", "Good job avoiding car travel today.", True),
+            ("Planned Weekly Groceries", 1.5, "food", "Buying in bulk reduces packaging waste.", True),
+            ("Switched to LED bulbs", 2.1, "office", "LEDs use up to 75% less energy.", True),
+            ("Digital instead of Paper", 0.5, "office", "Always opt for digital documentation.", True),
+            ("Used Reusable Water Bottle", 1.2, "other", "Avoid single-use plastics whenever possible.", True),
+            ("Plant-based Meal", 4.5, "food", "A beef-free meal can save over 4kg of CO2.", True),
+            ("Upcoming: Carpooling", 5.0, "travel", "Carpooling splits the carbon cost per person.", False),
+            ("Upcoming: Meatless Monday", 3.5, "food", "Start your week with zero-meat meals.", False)
+        ]
 
-    # Insert sample data
-    for name, carbon, category, suggestion, completed in sample_tasks:
-        c.execute(
-            "INSERT INTO tasks (name, carbon, category, suggestion, completed, created_at) VALUES (?,?,?,?,?,?)",
-            (name, carbon, category, suggestion, completed, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-        )
+        # Seed data across various dates for charts
+        today = datetime.now(timezone.utc)
+        for name, carbon, category, suggestion, completed in sample_tasks:
+            # Randomly spread across last 10 days
+            created_at = today - timedelta(days=random.randint(0, 10))
+            task = Task(
+                name=name,
+                carbon=carbon,
+                category=category,
+                suggestion=suggestion,
+                completed=completed,
+                created_at=created_at
+            )
+            db.session.add(task)
+            db.session.add(ActivityLog(
+                action=f"{'Completed' if completed else 'Added'} task: {name}",
+                timestamp=created_at
+            ))
 
-    conn.commit()
-    conn.close()
-    print("✅ Sample tasks added successfully!")
+        db.session.commit()
+        print("Database refreshed and seeded successfully.")
 
 if __name__ == "__main__":
     seed_db()

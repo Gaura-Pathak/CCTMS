@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Activity Logs - CCTMS{% endblock %}
+
+{% block extra_css %}
+<style>
+    .log-card {
+        border-left: 4px solid #667eea;
+        padding: 20px;
+        background: var(--card-bg);
+        border-radius: 12px;
+        margin-bottom: 12px;
+        transition: transform 0.2s ease;
+        display: flex; justify-content: space-between; align-items: center;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+    .log-card:hover { transform: scale(1.01); background: rgba(255,255,255,1); }
+    
+    .log-action { font-weight: 700; color: var(--text-primary); font-size: 1.1rem; }
+    .log-time { color: var(--text-secondary); font-size: 0.85rem; font-weight: 500; }
+    
+    .badge-log { border-radius: 20px; font-size: 0.75rem; padding: 4px 12px; font-weight: 700; text-transform: uppercase; }
+    .badge-added { background: var(--success-gradient); color: #fff; }
+    .badge-completed { background: var(--info-gradient); color: #fff; }
+    .badge-deleted { background: var(--danger-gradient); color: #fff; }
+    .badge-cleared { background: var(--warning-gradient); color: #fff; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="header mb-5">
+    <h1 class="text-white fw-800">📜 Activity Logs</h1>
+    <p class="text-white opacity-75">Your complete audit trail of eco-friendly actions.</p>
+</div>
+
+<div class="glass-card mb-4 p-4 d-flex justify-content-between align-items-center">
+    <div>
+        <h4 class="mb-0 text-white"><i class="fas fa-history me-2"></i>History Timeline</h4>
+        <p class="text-muted small mb-0 mt-1">Total recorded events: {{ logs|length }}</p>
+    </div>
+    <div class="btn-group">
+        <a href="{{ url_for('overview') }}" class="btn btn-outline-light btn-sm px-3">
+            <i class="fas fa-chart-line me-2"></i>Go to Dashboard
+        </a>
+    </div>
+</div>
+
+<div class="logs-container">
+    {% if logs %}
+        {% for log in logs %}
+            <div class="log-card">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="log-icon text-center" style="width: 40px;">
+                        {% if 'Added' in log.action %}
+                            <i class="fas fa-plus-circle text-success fs-4"></i>
+                        {% elif 'Completed' in log.action or 'Marked Done' in log.action %}
+                            <i class="fas fa-check-circle text-info fs-4"></i>
+                        {% elif 'Deleted' in log.action %}
+                            <i class="fas fa-minus-circle text-danger fs-4"></i>
+                        {% elif 'Cleared' in log.action %}
+                            <i class="fas fa-broom text-warning fs-4"></i>
+                        {% else %}
+                            <i class="fas fa-info-circle text-primary fs-4"></i>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <div class="log-action">{{ log.action }}</div>
+                        <div class="mt-1">
+                            {% if 'Added' in log.action %}<span class="badge badge-log badge-added">Added</span>
+                            {% elif 'Completed' in log.action %}<span class="badge badge-log badge-completed">Completed</span>
+                            {% elif 'Deleted' in log.action %}<span class="badge badge-log badge-deleted">Deleted</span>
+                            {% elif 'Cleared' in log.action %}<span class="badge badge-log badge-cleared">Cleared</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="text-end">
+                    <div class="log-time">{{ log.timestamp.strftime('%H:%M • %d %b %Y') }}</div>
+                    <small class="text-muted opacity-50">Transaction ID: #00{{ log.id }}</small>
+                </div>
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="glass-card text-center p-5 text-muted opacity-50">
+            <i class="fas fa-stream fs-1 mb-3"></i>
+            <h3>No history found</h3>
+            <p>Your eco-journey activities will appear here once you start logging tasks.</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

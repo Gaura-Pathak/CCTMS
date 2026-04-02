@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Carbon Tasks - CCTMS{% endblock %}
+
+{% block extra_css %}
+<style>
+    .task-card {
+        border-right: 4px solid var(--primary-gradient);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .task-card.completed { border-right-color: #38ef7d; border-right-style: solid; }
+    .task-card .task-title { font-weight: 700; font-size: 1.25rem; margin-bottom: 8px; }
+    .task-card .task-meta { color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 12px; }
+    .task-card.completed .task-title { text-decoration: line-through; color: var(--text-secondary); }
+    
+    .badge-category { background: var(--info-gradient); color: #fff; border-radius: 20px; font-size: 0.8rem; padding: 5px 12px; }
+    .badge-carbon { background: var(--primary-gradient); color: #fff; border-radius: 20px; font-size: 0.8rem; padding: 5px 12px; }
+
+    .suggestion-box {
+        background: rgba(0,0,0,0.03); border-radius: 12px;
+        padding: 15px; margin-top: 15px; border-left: 3px solid var(--warning-gradient);
+        font-size: 0.95rem; font-style: italic; color: #555;
+    }
+
+    .form-control, .form-select {
+        border-radius: 12px; padding: 12px;
+        border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.8);
+        transition: var(--transition);
+    }
+    .form-control:focus, .form-select:focus {
+        border-color: #667eea; box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+    }
+    .btn-add { background: var(--primary-gradient); color: #fff; font-weight: 700; border: none; border-radius: 12px; padding: 12px 25px; transition: 0.3s; }
+    .btn-add:hover { transform: translateY(-3px); box-shadow: 0 4px 15px rgba(0,0,0,0.15); color: #fff; }
+
+    .empty-state { text-align: center; padding: 50px; color: #888; }
+    .empty-state i { font-size: 4rem; color: #ddd; margin-bottom: 20px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="header mb-5">
+    <h1 class="text-white fw-800">📋 Action Center</h1>
+    <p class="text-white opacity-75">Define your tasks and track your environmental contribution.</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="glass-card">
+            <h4><i class="fas fa-plus-circle me-2"></i>Log New Activity</h4>
+            <hr class="opacity-10 mb-4">
+            <form action="{{ url_for('add_task') }}" method="post">
+                <div class="mb-3">
+                    <label class="form-label label-text">What did you do?</label>
+                    <input type="text" name="name" class="form-control" placeholder="e.g. Cycled to work" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label label-text">Category</label>
+                    <select name="category" class="form-select">
+                        <option value="travel">🚗 Travel</option>
+                        <option value="food">🥦 Food</option>
+                        <option value="office">💼 Office</option>
+                        <option value="other">📦 Other</option>
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label label-text">Est. Carbon Saved (kg)</label>
+                    <input type="number" step="0.01" name="carbon" class="form-control" placeholder="Optional - auto estimated">
+                </div>
+                <button type="submit" class="btn btn-add w-100">
+                    <i class="fas fa-plus me-2"></i>Add Task
+                </button>
+            </form>
+        </div>
+
+        <div class="glass-card mt-4 p-4 text-center">
+            <div class="label-text">Total Score</div>
+            <div class="value-text mt-2">{{ carbon_points }} pts</div>
+            <p class="text-muted small mt-2">Earn 5 points for every kg saved</p>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="text-white mb-0"><i class="fas fa-list-ul me-2"></i>Active Timeline</h4>
+            <a href="{{ url_for('clear_tasks') }}" class="btn btn-outline-light btn-sm px-3" onclick="return confirm('Clear all tasks?')">
+                <i class="fas fa-broom me-2"></i>Clear List
+            </a>
+        </div>
+
+        {% if tasks %}
+            {% for t in tasks %}
+                <div class="glass-card task-card {{ 'completed' if t.completed }}">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="task-title">{{ t.name }}</div>
+                            <div class="task-meta">
+                                <span class="badge badge-category me-2">{{ t.category | capitalize }}</span>
+                                <span class="badge badge-carbon"><i class="fas fa-leaf me-1"></i>{{ t.carbon }} kg saved</span>
+                            </div>
+                            {% if t.suggestion %}
+                                <div class="suggestion-box">
+                                    <i class="fas fa-lightbulb text-warning me-2"></i><strong>Eco-Tip:</strong> {{ t.suggestion }}
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex gap-2">
+                            {% if not t.completed %}
+                                <a href="{{ url_for('mark_done', task_id=t.id) }}" class="btn btn-success btn-sm p-2" title="Mark Done">
+                                    <i class="fas fa-check"></i>
+                                </a>
+                            {% endif %}
+                            <a href="{{ url_for('delete_task', task_id=t.id) }}" class="btn btn-danger btn-sm p-2" title="Remove" onclick="return confirm('Remove task?')">
+                                <i class="fas fa-trash"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="glass-card empty-state">
+                <i class="fas fa-clipboard-list"></i>
+                <h3>Clean Slate!</h3>
+                <p>You haven't logged any activities yet. Start adding tasks on the left to track your impact.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

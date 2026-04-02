@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Carbon Care Tracking{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stat-card-success::before { background: var(--success-gradient); }
+    .stat-card-info::before { background: var(--info-gradient); }
+    .stat-card-warning::before { background: var(--warning-gradient); }
+    .stat-card-danger::before { background: var(--danger-gradient); }
+
+    .glass-card::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0; height: 4px;
+        background: var(--primary-gradient);
+    }
+
+    .counter-value { font-size: 2.5rem; font-weight: 800; margin: 10px 0; }
+    
+    .progress { height: 10px; border-radius: 10px; background: rgba(0,0,0,0.1); margin: 10px 0; overflow: hidden; }
+    .progress-bar { background: var(--primary-gradient); transition: width 1.5s ease-in-out; }
+
+    .leaderboard-item {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 15px; background: rgba(255,255,255,0.05); border-radius: 12px;
+        margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.05);
+        transition: var(--transition);
+    }
+    .leaderboard-item:hover { background: rgba(255,255,255,0.1); transform: translateX(5px); }
+
+    .milestone-badge {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 12px 20px; border-radius: 30px;
+        background: var(--success-gradient); color: #fff;
+        margin: 5px; font-weight: 600; font-size: 0.9rem;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        animation: pop 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) both;
+    }
+    @keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    .chart-container { height: 300px; position: relative; margin-top: 20px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Data Containers for JS -->
+<div id="dashboardData" 
+     data-daily='{{ daily|tojson|safe }}'
+     data-weekly='{{ weekly|tojson|safe }}'
+     data-categories='{{ categories|tojson|safe }}'
+     data-total='{{ total_carbon }}'
+     data-target-carbon='{{ target_carbon }}'
+     data-points='{{ carbon_points }}'
+     data-target-points='{{ target_points }}'
+     style="display: none;"></div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-3 col-6">
+        <div class="glass-card stat-card-success">
+            <div class="label-text"><i class="fas fa-fire me-2"></i>Streak</div>
+            <div class="value-text"><span class="counter" data-target="{{ streak_days }}">{{ streak_days }}</span> Days</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="glass-card stat-card-info">
+            <div class="label-text"><i class="fas fa-leaf me-2"></i>Today</div>
+            <div class="value-text"><span id="todayImpact">0.00</span> kg</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="glass-card stat-card-warning">
+            <div class="label-text"><i class="fas fa-medal me-2"></i>Rank</div>
+            <div class="value-text">
+                {% set user_rank = 'N/A' %}
+                {% for user, val in leaderboard if 'You' in user %}
+                    {% set user_rank = loop.index %}
+                {% endfor %}
+                #{{ user_rank }}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="glass-card stat-card-danger">
+            <div class="label-text"><i class="fas fa-tree me-2"></i>Trees</div>
+            <div class="value-text"><span id="treesEquivalent">0</span></div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-lg-8">
+        <div class="glass-card">
+            <h4><i class="fas fa-globe-americas me-2"></i>Total Environmental Impact</h4>
+            <div class="row mt-4">
+                <div class="col-md-6 mb-4">
+                    <div class="label-text">Carbon Saved</div>
+                    <div class="value-text"><span class="counter" data-target="{{ total_carbon }}">{{ total_carbon }}</span> kg</div>
+                    <div class="progress">
+                        <div class="progress-bar" id="carbonBar" role="progressbar" style="width: 0%"></div>
+                    </div>
+                    <small class="text-muted">Goal: {{ target_carbon }} kg</small>
+                </div>
+                <div class="col-md-6 mb-4">
+                    <div class="label-text">Carbon Points</div>
+                    <div class="value-text"><span class="counter" data-target="{{ carbon_points }}">{{ carbon_points }}</span> pts</div>
+                    <div class="progress">
+                        <div class="progress-bar" id="pointsBar" role="progressbar" style="width: 0%"></div>
+                    </div>
+                    <small class="text-muted">Target: {{ target_points }} pts</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card">
+            <h4><i class="fas fa-chart-line me-2"></i>Activity Trends</h4>
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="chart-container"><canvas id="dailyChart"></canvas></div>
+                </div>
+                <div class="col-md-6">
+                    <div class="chart-container"><canvas id="weeklyChart"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="glass-card">
+            <h4><i class="fas fa-crown me-2"></i>Leaderboard</h4>
+            <div class="mt-4">
+                {% for user, val in leaderboard %}
+                <div class="leaderboard-item">
+                    <span>
+                        {% if loop.index == 1 %}<i class="fas fa-trophy text-warning me-2"></i>{% endif %}
+                        {{ user }}
+                    </span>
+                    <strong>{{ "%.2f"|format(val) }} kg</strong>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="glass-card">
+            <h4><i class="fas fa-chart-pie me-2"></i>Category Split</h4>
+            <div class="chart-container" style="height: 250px;"><canvas id="categoriesChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="glass-card">
+    <h4><i class="fas fa-award me-2"></i>Achievements & Milestones</h4>
+    <div class="mt-4 d-flex flex-wrap">
+        {% if milestones %}
+            {% for m in milestones %}
+                <div class="milestone-badge">
+                    <i class="fas fa-check-circle"></i> {{ m }} kg Carbon Saved
+                </div>
+            {% endfor %}
+        {% else %}
+            <p class="text-muted">Keep saving carbon to unlock milestones!</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Safe Data Loading via Data Attributes
+    const dataContainer = document.getElementById('dashboardData');
+    const dailyData = JSON.parse(dataContainer.getAttribute('data-daily'));
+    const weeklyData = JSON.parse(dataContainer.getAttribute('data-weekly'));
+    const categoriesData = JSON.parse(dataContainer.getAttribute('data-categories'));
+    const totalCarbon = parseFloat(dataContainer.getAttribute('data-total'));
+    const targetCarbon = parseFloat(dataContainer.getAttribute('data-target-carbon'));
+    const carbonPoints = parseFloat(dataContainer.getAttribute('data-points'));
+    const targetPoints = parseFloat(dataContainer.getAttribute('data-target-points'));
+
+    // Calculate Dynamic Stats
+    const todayKey = new Date().toLocaleDateString('en-US', { weekday: 'short' });
+    document.getElementById('todayImpact').innerText = (dailyData[todayKey] || 0).toFixed(2);
+    document.getElementById('treesEquivalent').innerText = Math.floor(totalCarbon / 21);
+
+    // Counter Animation
+    document.querySelectorAll('.counter').forEach(counter => {
+        const target = parseFloat(counter.getAttribute('data-target'));
+        const duration = 2000;
+        const startTime = performance.now();
+
+        const update = (currentTime) => {
+            const elapsed = currentTime - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            const value = progress * target;
+            
+            counter.innerText = target % 1 === 0 ? Math.floor(value) : value.toFixed(2);
+
+            if (progress < 1) requestAnimationFrame(update);
+        };
+        requestAnimationFrame(update);
+    });
+
+    // Progress Bars
+    setTimeout(() => {
+        const cPercent = Math.min((totalCarbon / targetCarbon) * 100, 100);
+        document.getElementById('carbonBar').style.width = cPercent + '%';
+        
+        const pPercent = Math.min((carbonPoints / targetPoints) * 100, 100);
+        document.getElementById('pointsBar').style.width = pPercent + '%';
+    }, 500);
+
+    const chartDefaults = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { 
+            y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } },
+            x: { grid: { display: false } }
+        }
+    };
+
+    // Daily Chart
+    new Chart(document.getElementById('dailyChart'), {
+        type: 'bar',
+        data: {
+            labels: Object.keys(dailyData),
+            datasets: [{
+                label: 'Carbon Saved',
+                data: Object.values(dailyData),
+                backgroundColor: 'rgba(102, 126, 234, 0.8)',
+                borderRadius: 8
+            }]
+        },
+        options: { ...chartDefaults, plugins: { title: { display: true, text: 'Daily Impact (kg)' } } }
+    });
+
+    // Weekly Chart
+    new Chart(document.getElementById('weeklyChart'), {
+        type: 'line',
+        data: {
+            labels: Object.keys(weeklyData),
+            datasets: [{
+                label: 'Weekly Trends',
+                data: Object.values(weeklyData),
+                borderColor: '#764ba2',
+                backgroundColor: 'rgba(118, 75, 162, 0.1)',
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: { ...chartDefaults, plugins: { title: { display: true, text: 'Weekly Trend' } } }
+    });
+
+    // Categories Chart
+    new Chart(document.getElementById('categoriesChart'), {
+        type: 'doughnut',
+        data: {
+            labels: Object.keys(categoriesData),
+            datasets: [{
+                data: Object.values(categoriesData),
+                backgroundColor: ['#667eea', '#11998e', '#f5576c', '#f093fb'],
+                borderWidth: 0
+            }]
+        },
+        options: { 
+            responsive: true, maintainAspectRatio: false, 
+            plugins: { legend: { display: true, position: 'bottom' } },
+            cutout: '70%'
+        }
+    });
+
+</script>
+{% endblock %}
